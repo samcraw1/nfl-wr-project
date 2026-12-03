@@ -36,10 +36,25 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: Check settings
+        id: settings
+        env:
+          SEASON: ${{ inputs.season || vars.CURRENT_SEASON }}
+        run: |
+          missing=0
+          [ -n "$SUPABASE_URL" ] || { echo "::error::Repository secret SUPABASE_URL is not set"; missing=1; }
+          [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] || { echo "::error::Repository secret SUPABASE_SERVICE_ROLE_KEY is not set"; missing=1; }
+          if [ -z "$SEASON" ]; then
+            # NFL seasons run Sept to Feb, so Jan and Feb belong to last year's season.
+            SEASON=$(( $(date -u +%-m) <= 2 ? $(date -u +%Y) - 1 : $(date -u +%Y) ))
+            echo "::warning::Repository variable CURRENT_SEASON is not set; using $SEASON"
+          fi
+          echo "season=$SEASON" >> "$GITHUB_OUTPUT"
+          exit $missing
       - run: pnpm install --frozen-lockfile
       - name: Ingest
         run: >
           pnpm ingest-week
-          --season "${{ inputs.season || vars.CURRENT_SEASON }}"
+          --season "${{ steps.settings.outputs.season }}"
           --week "${{ inputs.week || 'next' }}"
           ${{ inputs.dry_run && '--dry-run' || '' }}
